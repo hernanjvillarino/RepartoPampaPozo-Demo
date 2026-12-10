@@ -97,14 +97,14 @@
       abordo: 0, entregado: 0, paradas: d.paradas.map((p) => ({ ...p, st: 'pend', llegada: null, fin: null, avisado: false })),
       fallas: (F.FALLAS_INICIALES[d.id] || []).map((f) => ({ ...f, t: null })),
       x: { refr: 24, aceiteT: 26, bat: 25.1, aire: 7.9, gasoilL: (d.gasoil / 100) * d.tanque, adblue: d.adblue, odo: d.odo, horas: d.horas, gasoilTot: d.horas * 14.2, gasoilRuta: 0, lvl: d.aceite },
-      val: {}, tramas: [], serie: {}, stats: {}, bajo: {}, kmHoy: 0, litrosHoy: 0, frenadas: 0, excesos: 0, ralenti: 0, ralentiAcc: 0, escen: {}, acel: 0, velPrev: 0,
+      val: {}, tramas: [], serie: {}, stats: {}, bajo: {}, kmHoy: 0, litrosHoy: 0, frenadas: 0, excesos: 0, ralenti: 0, ralentiAcc: 0, escen: {}, acel: 0, velPrev: 0, bandeja: [], pantalla: null,
     };
     SPN_TABLERO.forEach((s) => (u.serie[s] = []));
     return u;
   }
 
   function iniciar() {
-    S = { t: INICIO, run: S ? S.run : true, speed: S ? S.speed : 1, sel: S ? S.sel : 'U03', mod: S ? S.mod : 'vivo', unidades: F.UNIDADES.map((d) => armarUnidad(JSON.parse(JSON.stringify(d)))), feed: [], alertas: [], ultMin: INICIO, nAlerta: 0 };
+    S = { t: INICIO, run: S ? S.run : true, speed: S ? S.speed : 1, sel: S ? S.sel : 'U03', mod: S ? S.mod : 'vivo', unidades: F.UNIDADES.map((d) => armarUnidad(JSON.parse(JSON.stringify(d)))), feed: [], alertas: [], ultMin: INICIO, nAlerta: 0, nMsg: 0, vista: S ? S.vista : 'panel', chofer: S ? S.chofer : 'U03', tab: S ? S.tab : 'ruta' };
     S.unidades.forEach((u) => { telemetria(u, 0); });
     log(null, null, 'Arranca la jornada. 5 unidades programadas desde Planta Dock Sud; la U06 está en el taller.', 'inf');
     return S;
@@ -118,14 +118,32 @@
     const al = { id: ++S.nAlerta, u: u.id, clave, t: S.t, activa: true, vista: false, ...a };
     S.alertas.unshift(al);
     log(null, u, a.titulo + '. ' + a.txt, a.sev === 'alta' ? 'bad' : 'wn');
+    const c = paraChofer(u, al);
+    if (c) avisarChofer(u, { ...c, sev: al.sev, tipo: al.tipo, alerta: al.id });
     return al;
+  }
+  // Lo que ve el chofer en el celular cuando se genera una alerta de su camión, en palabras simples.
+  function paraChofer(u, a) {
+    if (a.tipo === 'falla') { const i = info(a.spn, a.fmi); return { titulo: (i.sev === 'alta' ? 'Detené el camión: ' : 'Aviso del motor: ') + i.d.charAt(0).toLowerCase() + i.d.slice(1), txt: i.q }; }
+    if (a.tipo === 'velocidad') return { titulo: 'Bajá la velocidad', txt: `Ibas a ${Math.round(u.vel)} km/h. El máximo con carga peligrosa es 80 km/h.` };
+    if (a.tipo === 'detencion') return { titulo: 'La base ve que estás detenido', txt: 'Si tenés un problema, mandá una novedad desde la app o llamá a la base.' };
+    if (a.tipo === 'panico') return { titulo: 'Alerta de pánico enviada', txt: 'La base ya ve tu ubicación y te va a llamar. Si podés, quedate en un lugar seguro.' };
+    if (a.tipo === 'valor') return { titulo: a.titulo, txt: a.txt };
+    return null;
+  }
+  // Bandeja de mensajes de la app del chofer. Los graves se muestran a pantalla completa hasta que el chofer los confirma.
+  function avisarChofer(u, m) {
+    const msg = { id: ++S.nMsg, t: S.t, leido: false, ...m };
+    u.bandeja.unshift(msg); u.bandeja = u.bandeja.slice(0, 30);
+    if (m.sev === 'alta' || m.tipo === 'velocidad' || m.tipo === 'central') u.pantalla = msg;
+    return msg;
   }
   function cerrarAlerta(u, clave) { S.alertas.forEach((a) => { if (a.u === u.id && a.clave === clave && a.activa) { a.activa = false; a.fin = S.t; } }); }
   function agregarFalla(u, spn, fmi) {
     if (u.fallas.some((f) => f.spn === spn && f.fmi === fmi)) return;
     u.fallas.push({ spn, fmi, oc: 1, desde: new Date(), t: S.t });
     const i = info(spn, fmi);
-    alerta(u, 'dtc-' + spn + '-' + fmi, { tipo: 'falla', sev: i.sev, titulo: `Falla nueva en ${u.id}: SPN ${spn} FMI ${fmi}`, txt: i.d + ' ' + i.q });
+    alerta(u, 'dtc-' + spn + '-' + fmi, { tipo: 'falla', spn, fmi, sev: i.sev, titulo: `Falla nueva en ${u.id}: SPN ${spn} FMI ${fmi}`, txt: i.d + ' ' + i.q });
   }
   function quitarFalla(u, spn, fmi) { u.fallas = u.fallas.filter((f) => !(f.spn === spn && (fmi == null || f.fmi === fmi))); cerrarAlerta(u, 'dtc-' + spn + '-' + fmi); }
 
@@ -194,6 +212,7 @@
       if (sd && t >= sd.t1 && st.st !== 'hecha') {
         st.st = 'hecha'; st.fin = sd.t1 + u.delay; st.desc = st.l; u.litrosHoy += st.l; u.abordo = Math.max(0, u.abordo - st.l);
         log(null, u, `${u.id} terminó la descarga en ${st.n}: ${litros(st.l)} en ${Math.round(sd.t1 - sd.t0)} min. Remito firmado.`, 'ok');
+        avisarChofer(u, { tipo: 'ruta', sev: 'baja', titulo: `Entrega confirmada en ${st.n}`, txt: `${litros(st.l)} despachados. El remito firmado ya está en la base.` });
       }
     });
     if (antes === 'carga' && u.fase === 'ruta') { u.abordo = u.carga; log(null, u, `${u.id} salió de Planta Dock Sud con ${litros(u.carga)} para ${d.paradas.length} clientes.`, 'rt'); }
@@ -325,12 +344,12 @@
   // ---------- escenarios para probar en la demo
   const elegir = (pref) => { const u = S.unidades.find((x) => x.id === pref); const anda = (x) => (x.fase === 'ruta' || x.fase === 'vuelta') && !x.pausa; if (u && anda(u)) return u; return S.unidades.find(anda) || u; };
   const ESCENARIOS = {
-    recal: { n: 'Recalentamiento en ruta', fn() { const u = elegir('U03'); u.escen.recal = true; log(null, u, `${u.id}: empieza a subir la temperatura del motor (escenario de prueba).`, 'inf'); return u; } },
-    aceite: { n: 'Baja presión de aceite', fn() { const u = elegir('U02'); u.escen.aceite = true; u.escen.aceiteF = 1; log(null, u, `${u.id}: baja la presión de aceite (escenario de prueba).`, 'inf'); return u; } },
-    alternador: { n: 'Alternador que no carga', fn() { const u = elegir('U05'); u.escen.alternador = true; log(null, u, `${u.id}: el alternador deja de cargar (escenario de prueba).`, 'inf'); return u; } },
-    velocidad: { n: 'Exceso de velocidad', fn() { const u = elegir('U04'); u.escen.velocidad = S.t + 8; return u; } },
-    detencion: { n: 'Detención no prevista', fn() { const u = elegir('U01'); parar(u, 'detencion', 'Se detuvo fuera de la ruta prevista'); return u; } },
-    panico: { n: 'Botón de pánico', fn() { const u = elegir('U05'); alerta(u, 'panico', { tipo: 'panico', sev: 'alta', titulo: `Botón de pánico en ${u.id}`, txt: `${u.def.chofer} pidió ayuda${u.calle ? ' en ' + u.calle : ''}. Llamar al chofer y, si no responde, a la policía con la ubicación.` }); return u; } },
+    recal: { n: 'Recalentamiento en ruta', fn(p) { const u = elegir(p || 'U03'); u.escen.recal = true; log(null, u, `${u.id}: empieza a subir la temperatura del motor (escenario de prueba).`, 'inf'); return u; } },
+    aceite: { n: 'Baja presión de aceite', fn(p) { const u = elegir(p || 'U02'); u.escen.aceite = true; u.escen.aceiteF = 1; log(null, u, `${u.id}: baja la presión de aceite (escenario de prueba).`, 'inf'); return u; } },
+    alternador: { n: 'Alternador que no carga', fn(p) { const u = elegir(p || 'U05'); u.escen.alternador = true; log(null, u, `${u.id}: el alternador deja de cargar (escenario de prueba).`, 'inf'); return u; } },
+    velocidad: { n: 'Exceso de velocidad', fn(p) { const u = elegir(p || 'U04'); u.escen.velocidad = S.t + 8; return u; } },
+    detencion: { n: 'Detención no prevista', fn(p) { const u = elegir(p || 'U01'); parar(u, 'detencion', 'Se detuvo fuera de la ruta prevista'); return u; } },
+    panico: { n: 'Botón de pánico', fn(p) { const u = elegir(p || 'U05'); alerta(u, 'panico', { tipo: 'panico', sev: 'alta', titulo: `Botón de pánico en ${u.id}`, txt: `${u.def.chofer} pidió ayuda${u.calle ? ' en ' + u.calle : ''}. Llamar al chofer y, si no responde, a la policía con la ubicación.` }); return u; } },
   };
 
   // Resolver una situación desde el panel (lo que haría el encargado de flota).
@@ -344,11 +363,22 @@
       reanudar(u, 'Auxilio mecánico en el lugar, falla resuelta.');
     } else if (que === 'det') reanudar(u, 'El chofer informó el motivo por la app.');
     else if (que === 'panico') { cerrarAlerta(u, 'panico'); log(null, u, `Botón de pánico de ${u.id}: el chofer confirmó que está bien (falsa alarma).`, 'ok'); }
-    else if (que === 'auxilio') log(null, u, `Se pidió auxilio mecánico para ${u.id}${u.calle ? ' en ' + u.calle : ''}. Se avisó a los clientes pendientes de la demora.`, 'rt');
-    else if (que === 'taller') log(null, u, `Turno de taller programado para ${u.id} al terminar la jornada.`, 'ok');
-    else if (que === 'aviso') { u.escen.velocidad = 0; u.bajo.vel = 0; u.vel = Math.min(u.vel, 76); cerrarAlerta(u, 'vel'); log(null, u, `Se le avisó a ${u.def.chofer} por la app del chofer que baje la velocidad.`, 'rt'); }
-    else if (que === 'llamar') log(null, u, `Llamada a ${u.def.chofer} (${u.id}) desde el panel.`, 'rt');
+    else if (que === 'auxilio') { log(null, u, `Se pidió auxilio mecánico para ${u.id}${u.calle ? ' en ' + u.calle : ''}. Se avisó a los clientes pendientes de la demora.`, 'rt'); avisarChofer(u, { tipo: 'central', sev: 'media', titulo: 'Auxilio en camino', txt: 'El auxilio mecánico va hacia tu ubicación. No muevas el camión.' }); }
+    else if (que === 'taller') { log(null, u, `Turno de taller programado para ${u.id} al terminar la jornada.`, 'ok'); avisarChofer(u, { tipo: 'central', sev: 'baja', titulo: 'Turno de taller', txt: 'Al terminar el recorrido, dejá el camión en el taller de la base.' }); }
+    else if (que === 'aviso') { u.escen.velocidad = 0; u.bajo.vel = 0; u.vel = Math.min(u.vel, 76); cerrarAlerta(u, 'vel'); log(null, u, `Se le avisó a ${u.def.chofer} por la app del chofer que baje la velocidad.`, 'rt'); avisarChofer(u, { tipo: 'central', sev: 'media', titulo: 'Mensaje de la base', txt: 'Respetá el máximo de 80 km/h. Gracias.' }); }
+    else if (que === 'llamar') { log(null, u, `Llamada a ${u.def.chofer} (${u.id}) desde el panel.`, 'rt'); avisarChofer(u, { tipo: 'central', sev: 'media', titulo: 'La base te está llamando', txt: 'Atendé cuando estés detenido en un lugar seguro.' }); }
     else if (que === 'adblue') { u.x.adblue = 92; quitarFalla(u, 1761); log(null, u, `${u.id} cargó AdBlue.`, 'ok'); }
+  }
+
+  // Lo que hace el chofer desde su app.
+  const NOVEDADES = { demora: 'Demora en el cliente', transito: 'Corte o tránsito en la ruta', mecanica: 'Ruido o problema mecánico', cliente: 'El cliente no está o no recibe' };
+  function chofer(uId, que, k) {
+    const u = S.unidades.find((x) => x.id === uId);
+    if (!u) return;
+    if (que === 'ok') { const m = u.bandeja.find((x) => x.id === k); if (m) m.leido = true; if (u.pantalla && u.pantalla.id === k) u.pantalla = null; }
+    else if (que === 'leer') u.bandeja.forEach((m) => (m.leido = true));
+    else if (que === 'panico') alerta(u, 'panico', { tipo: 'panico', sev: 'alta', titulo: `Botón de pánico en ${u.id}`, txt: `${u.def.chofer} pidió ayuda desde la app${u.calle ? ' en ' + u.calle : ''}. Llamar al chofer y, si no responde, a la policía con la ubicación.` });
+    else if (NOVEDADES[que]) { log(null, u, `Novedad de ${u.def.chofer} (${u.id}): ${NOVEDADES[que]}.`, 'wn'); avisarChofer(u, { tipo: 'enviado', sev: 'baja', titulo: 'Novedad enviada a la base', txt: NOVEDADES[que] + '.' }); }
   }
 
   // ---------- avance del tiempo
@@ -377,6 +407,6 @@
 
   window.SIM = {
     get S() { return S; }, iniciar, avanzar, cargarRutas, ESCENARIOS, resolver, eta, etaFin, tau, segActual, hm, hav, litros, INICIO,
-    escenario(k) { const u = ESCENARIOS[k].fn(); return u; },
+    escenario(k, pref) { return ESCENARIOS[k].fn(pref); }, chofer, NOVEDADES,
   };
 })();
