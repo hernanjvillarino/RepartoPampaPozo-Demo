@@ -19,6 +19,12 @@
   // en el celular con el dedo se desplaza la pantalla: el mapa no se arrastra (como en RepartoJS)
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   const setHTML = (id, h) => { if (cache[id] !== h) { cache[id] = h; $(id).innerHTML = h; } };
+  // listas que se actualizan seguido (monitor CAN): se cambia solo la fila que cambió, sin reescribir todo el bloque
+  const setFilas = (id, filas) => {
+    const el = $(id);
+    if (el.children.length !== filas.length) { cache[id] = null; el.innerHTML = filas.join(''); return; }
+    filas.forEach((h, i) => { const c = el.children[i]; if (c._h !== h) { const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild; n._h = h; el.replaceChild(n, c); } });
+  };
   const setTxt = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
   const dot = (u) => `<i class="dot" style="background:${u.def.color}"></i>`;
 
@@ -298,7 +304,7 @@
         : Object.keys(SPN).filter((k) => SPN[k].pgn === t.pgn).map((k) => `${SPN[k].corto} ${formatear(+k, decodificar(+k, t.data))} ${SPN[k].unidad}`).join(' · ');
       return `<div><span>${x.id}</span><span class="h">${x.pgn}</span><span class="s">${x.sigla} · ${esc(x.nombre)}</span><span>${x.datos} <span class="d">→ ${esc(dec)}</span></span></div>`;
     });
-    setHTML('tCan', `<div class="h"><span>ID CAN</span><span>PGN</span><span>Mensaje</span><span>Datos (8 bytes) → valor decodificado</span></div>${filas.join('')}`);
+    setFilas('tCan', [`<div class="h"><span>ID CAN</span><span>PGN</span><span>Mensaje</span><span>Datos (8 bytes) → valor decodificado</span></div>`, ...filas]);
     const st = u.stats, ks = SPN_RESUMEN.filter((k) => st[k]);
     setTxt($('tStatsSub'), ks.length ? `Desde que se encendió el motor a las ${hm(u.tMotor)} · una lectura por minuto · «Último» es el valor actual` : '');
     setHTML('tStats', ks.length ? `<table><thead><tr><th>Dato</th><th>Mínimo</th><th>Promedio</th><th>Máximo</th><th>Último</th><th>Alertas</th></tr></thead><tbody>${ks.map((k) => { const s = st[k], un = ' ' + SPN[k].unidad; return `<tr><td>${SPN[k].nombre}</td><td class="t">${formatear(k, s.min)}${un}</td><td class="t">${formatear(k, s.suma / s.n)}${un}</td><td class="t">${formatear(k, s.max)}${un}</td><td class="t">${formatear(k, s.ult)}${un}</td><td>${s.alertas ? `<span class="sev media">${s.alertas}</span>` : '—'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Todavía no hay lecturas: el motor no se encendió.</div>');
@@ -503,7 +509,37 @@
 
   // ---------- render general
   const TIT = Object.fromEntries(MODS.map((m) => [m[0], m[2]]));
-  function render() {
+  // Ancla del scroll: antes de redibujar se toma el bloque fijo que está arriba en la pantalla y después se corrige
+  // el desplazamiento para que quede en el mismo lugar. Safari y Chrome del iPhone (WebKit) no lo hacen solos:
+  // si crece una lista de más arriba (alertas, actividad), todo lo de abajo se corre y parece que la pantalla salta.
+  // cómo volver a encontrar el elemento después de redibujar (las tarjetas se reemplazan, sus contenedores no)
+  function clave(e) {
+    if (e.id) return '#' + e.id;
+    if (e.dataset.k) { const c = e.parentElement.closest('[id]'); if (c) return `#${c.id} [data-act="${e.dataset.act}"][data-k="${e.dataset.k}"]`; }
+    return null;
+  }
+  function tomarAncla() {
+    const vh = innerHeight;
+    let mejor = null, mt = Infinity, cubre = null, ct = -Infinity;
+    document.querySelectorAll('.cen .panel, .cen .kpis, .cen [id], .cen [data-k], .chofer [id], .chofer [data-k]').forEach((e) => {
+      if (e.closest('.leaflet-container')) return;
+      const r = e.getBoundingClientRect();
+      if (!r.height || r.bottom <= 0 || r.top >= vh) return;
+      if (r.top >= 0) { if (r.top < mt) { mt = r.top; mejor = e; } }
+      else if (r.top > ct) { ct = r.top; cubre = e; }
+    });
+    const e = mejor || cubre;
+    return e && { e, k: clave(e), top: e.getBoundingClientRect().top };
+  }
+  function soltarAncla(a) {
+    if (!a) return;
+    const e = a.e.isConnected ? a.e : a.k && document.querySelector(a.k);
+    if (!e) return;
+    const d = e.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) >= 1) scrollBy(0, d);
+  }
+  function render() { const a = tomarAncla(); pintar(); soltarAncla(a); }
+  function pintar() {
     const S = SIM.S;
     const dd = F.hoy.toLocaleDateString('es-AR', { weekday: 'long' }) + ' ' + F.hoy.getDate() + '/' + (F.hoy.getMonth() + 1);
     setTxt($('clock').firstChild, hm(S.t));
@@ -594,7 +630,7 @@
   function loop(now) {
     const dt = Math.min(0.5, (now - ultimo) / 1000); ultimo = now;
     if (SIM.S.run) SIM.avanzar(dt * SIM.S.speed);
-    if (!ocupado() && now - ultPint > 200) { ultPint = now; render(); }
+    if (!ocupado() && now - ultPint > (TOUCH ? 500 : 200)) { ultPint = now; render(); }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

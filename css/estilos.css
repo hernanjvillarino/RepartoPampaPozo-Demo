@@ -292,3 +292,6 @@ details.ref{padding:0 14px 14px;font-size:12.5px}details.ref summary{cursor:poin
 .ch-feed{margin-top:22px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 14px}
 .ch-feed h4{margin:0 0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--navy)}
 @media(max-width:600px){.phone.drv{width:100%;height:auto;border-radius:30px}.drv .scr{height:auto;overflow:clip;border-radius:24px}.drv .ch-app,.drv .ch-body{flex:none;overflow:visible;min-height:0}.drv .ch-tabs{position:sticky;bottom:0;z-index:5}.drv .ch-full{position:fixed;inset:0;border-radius:0}.ch-aside{padding-top:0}.vistas{margin-left:0;width:100%}.vistas button{flex:1}.usr{display:none}.brand img{height:30px!important}.brand .sep,.brand .tt{display:none}}
+/* iPhone: sin agrandado automático de texto (cambiaba el alto de los bloques anchos al redibujar) y monitor CAN sin scroll lateral, con filas de alto fijo */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:600px){.can{overflow-x:hidden;margin-inline:10px}.can div{grid-template-columns:64px 40px minmax(0,1fr);gap:2px 8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}.can div>span:last-child{grid-column:1/-1}.can .h>span:last-child{display:none}}
