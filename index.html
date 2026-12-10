@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pampa Pozo · Seguimiento y telemetría de flota (demo)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23F59F00'/%3E%3Cpath d='M12 4c3 4.5 5 7.2 5 9.6A5 5 0 0 1 7 13.6C7 11.2 9 8.5 12 4z' fill='%230E1F33'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<div class="top">
+  <div class="brand"><span class="lg"><svg viewBox="0 0 24 24"><path d="M12 3c3.4 5 5.6 8 5.6 10.7a5.6 5.6 0 0 1-11.2 0C6.4 11 8.6 8 12 3z"/></svg></span><span><b>Pampa Pozo</b> · Flota en vivo<small>Seguimiento GPS y telemetría J1939 · demo de la propuesta</small></span></div>
+  <p>Demo interactiva con datos simulados: no hace falta ningún equipo instalado. Mirá a los camiones cisterna moverse por calles reales, abrí el tablero del motor de cada unidad y usá los botones de <b>Probar</b> para ver cómo avisa el sistema ante una falla, un exceso de velocidad o una detención.</p>
+</div>
+<div class="ctl">
+  <div class="clock" id="clock">05:45<small id="fecha"></small></div>
+  <button class="play" id="play">Pausar</button>
+  <div class="seg" id="speed" aria-label="Velocidad de la simulación"><button data-s="0.5">×30</button><button data-s="1" class="on">×60</button><button data-s="2">×120</button><button data-s="5">×300</button></div>
+  <button class="ghost" id="reset">Reiniciar el día</button>
+  <div class="scen" id="scen"><span>Probar:</span></div>
+</div>
+<div class="stage">
+  <div class="cen"><div class="cwrap">
+    <nav class="rail" id="rail" aria-label="Módulos"></nav>
+    <div class="cmain">
+      <div class="chd">
+        <div><div class="crumb">Pampa Pozo S.A. · Dock Sud y San Fernando</div><h3><span id="modTit">Operación en vivo</span> <span class="live"><i></i>En vivo</span></h3></div>
+        <div class="csub" id="modSub"></div>
+      </div>
+      <div class="cbody">
+        <!-- 1. operación en vivo -->
+        <section class="mod" id="m-vivo">
+          <div class="kpis" id="vKpi"></div>
+          <div class="g21">
+            <section class="panel pmapw"><div class="ph"><h4>Mapa de la flota</h4><span>Posición que manda el GPS de cada camión · calles reales</span></div>
+              <div class="kmap" id="vMap"><div class="legend"><span><i class="dot" style="background:#F59F00"></i>Planta</span><span><i class="dot" style="background:#0E1F33"></i>Base</span><span><i class="dot" style="background:#9AA9B8"></i>Entregado</span><span>Colores: una unidad cada uno</span></div></div></section>
+            <div class="side">
+              <section class="panel"><div class="ph"><h4>Alertas</h4><span id="vAlCnt"></span></div><div class="als" id="vAl"></div></section>
+              <section class="panel" style="display:flex;flex-direction:column;min-height:0"><div class="ph"><h4>Actividad</h4><span>Tiempo real</span></div><div class="feed" id="vFeed"></div></section>
+            </div>
+          </div>
+          <section class="panel"><div class="ph"><h4>Unidades</h4><span>Tocá una unidad para ver su motor en vivo</span></div><div class="pb"><div class="fleet" id="vFleet"></div></div></section>
+        </section>
+        <!-- 2. recorridos -->
+        <section class="mod" id="m-rec">
+          <div class="pick" id="rPick"></div>
+          <div class="g21">
+            <section class="panel pmapw"><div class="ph"><h4 id="rTit">Recorrido del día</h4><span id="rSub"></span></div><div class="kmap" id="rMap"></div></section>
+            <section class="panel"><div class="ph"><h4>Hoja de ruta</h4><span>Horas estimadas con el tránsito de la ruta</span></div><div class="tl" id="rTl"></div></section>
+          </div>
+          <div class="kpis k4" id="rKpi"></div>
+        </section>
+        <!-- 3. telemetría -->
+        <section class="mod" id="m-tel">
+          <div class="pick" id="tPick"></div>
+          <div class="g12">
+            <section class="panel"><div class="ph"><h4 id="tTit">Motor en vivo</h4><span>Datos leídos de la computadora del camión por CAN J1939</span></div><div id="tCab"></div><div class="gauges" id="tGauges"></div></section>
+            <div style="display:grid;gap:14px">
+              <section class="panel"><div class="ph"><h4>Estado de la unidad</h4></div><div class="dl" id="tEst"></div></section>
+              <section class="panel"><div class="ph"><h4>Fallas activas (DM1)</h4><span id="tFalCnt"></span></div><div class="lamps" id="tLamps"></div><div id="tFal"></div></section>
+            </div>
+          </div>
+          <section class="panel"><div class="ph"><h4>Bus CAN J1939 · lo que manda el equipo</h4><span>Identificador, mensaje (PGN) y bytes, decodificados en el servidor</span></div><div class="can" id="tCan"></div></section>
+          <section class="panel"><div class="ph"><h4>Datos del tramo</h4><span id="tStatsSub"></span></div><div class="tblw" id="tStats"></div></section>
+        </section>
+        <!-- 4. fallas -->
+        <section class="mod" id="m-fal">
+          <div class="kpis k4" id="fKpi"></div>
+          <section class="panel"><div class="ph"><h4>Fallas activas en la flota</h4><span>Mensaje DM1: aparecen apenas la computadora las detecta</span></div><div class="tblw" id="fAct"></div></section>
+          <section class="panel"><div class="ph"><h4>Fallas anteriores</h4><span>Mensaje DM2: sirven para ver las que se repiten</span></div><div class="tblw" id="fHist"></div>
+            <details class="ref"><summary>Qué significa cada FMI (modo de falla)</summary><div class="cols2" id="fFmi"></div></details></section>
+        </section>
+        <!-- 5. mantenimiento -->
+        <section class="mod" id="m-man">
+          <div class="kpis k4" id="mKpi"></div>
+          <div class="pick" id="mPick"></div>
+          <section class="panel"><div class="ph"><h4>Services programados</h4><span>Por kilómetros, con el odómetro leído del propio camión</span></div><div class="tblw" id="mSrv"></div></section>
+          <section class="panel"><div class="ph"><h4>Vencimientos</h4><span>Unidades y choferes · aviso 30 días antes</span></div><div class="tblw" id="mVen"></div></section>
+          <section class="panel"><div class="ph"><h4>Historial de taller</h4><span id="mHistSub"></span></div><div class="tblw" id="mHist"></div></section>
+        </section>
+        <!-- 6. reportes -->
+        <section class="mod" id="m-rep">
+          <div class="g2">
+            <section class="panel"><div class="ph"><h4>Disponibilidad de la flota</h4><span>Últimos 30 días · días operativos</span></div><div class="pb" id="pDisp"></div></section>
+            <section class="panel"><div class="ph"><h4>Consumo de gasoil</h4><span>Litros cada 100 km · últimos 30 días</span></div><div class="pb" id="pCons"></div></section>
+            <section class="panel"><div class="ph"><h4>Costo de taller por kilómetro</h4><span>Últimos 7 meses</span></div><div class="pb" id="pCost"></div></section>
+            <section class="panel"><div class="ph"><h4>Fallas más frecuentes</h4><span>Ocurrencias registradas (DM1 y DM2)</span></div><div class="pb" id="pFreq"></div></section>
+          </div>
+          <section class="panel"><div class="ph"><h4>Conducción por chofer</h4><span>Últimos 30 días más lo que va de hoy</span></div><div class="tblw" id="pCond"></div></section>
+        </section>
+      </div>
+    </div>
+  </div></div>
+</div>
+<p class="foot">Demo de la propuesta para Pampa Pozo S.A. Clientes, choferes, patentes, fallas y montos son ficticios y la posición y los datos del motor están simulados: en la versión real los manda el equipo telemático (GPS + CAN J1939 + 4G) instalado en cada camión. Mapas: Esri / OpenStreetMap; rutas: OSRM público (necesita internet; sin conexión los camiones van en línea recta).</p>
+<div class="modal" id="modal" hidden><div class="phone"><button class="cerrar" data-act="cerrar" aria-label="Cerrar">×</button><div class="scr"><div class="sb"><span id="cHora"></span><span>4G ▮▮▮</span></div><div class="pmap" id="cMap"></div><div class="ui" id="cUi"></div></div></div></div>
+<div class="load" id="load"><i></i>Calculando recorridos por calles reales…</div>
+<script src="vendor/leaflet.js"></script>
+<script src="js/j1939.js"></script>
+<script src="js/flota.js"></script>
+<script src="js/simulador.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
