@@ -16,6 +16,8 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const U = (id) => SIM.S.unidades.find((u) => u.id === id);
   const cache = {};
+  // en el celular con el dedo se desplaza la pantalla: el mapa no se arrastra (como en RepartoJS)
+  const TOUCH = matchMedia('(pointer:coarse)').matches;
   const setHTML = (id, h) => { if (cache[id] !== h) { cache[id] = h; $(id).innerHTML = h; } };
   const setTxt = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
   const dot = (u) => `<i class="dot" style="background:${u.def.color}"></i>`;
@@ -77,7 +79,7 @@
   const ruta = (u) => u.legs.flatMap((L) => L.g);
 
   function mkMap(id) {
-    const m = L.map($(id), { zoomControl: true, scrollWheelZoom: false, attributionControl: true, zoomSnap: 0.25 });
+    const m = L.map($(id), { zoomControl: true, scrollWheelZoom: false, dragging: !TOUCH, tap: false, attributionControl: true, zoomSnap: 0.25 });
     m.attributionControl.setPrefix(false);
     addTiles(m);
     const V = { id, m, mk: {}, key: {} };
@@ -467,11 +469,19 @@
     setHTML('chTabs', [['ruta', 'Ruta'], ['camion', 'Camión'], ['avisos', 'Avisos']].map((t) => `<button class="${tab === t[0] ? 'on' : ''}" data-act="chtab" data-k="${t[0]}"><svg viewBox="0 0 24 24">${ICH[t[0]]}</svg>${t[1]}${t[0] === 'avisos' ? `<em>${sinLeer || ''}</em>` : t[0] === 'camion' && u.fallas.length ? `<em>${u.fallas.length}</em>` : ''}</button>`).join(''));
     $('chMap').hidden = tab !== 'ruta' || !u.legs.length;
     if (tab === 'avisos' && sinLeer) SIM.chofer(u.id, 'leer');
+    const cb = $('chApp').querySelector('.ch-body'), y = cb.scrollTop;
     setHTML('chUi', tab === 'ruta' ? choferRuta(u) : tab === 'camion' ? choferCamion(u) : choferAvisos(u));
+    if (cb.scrollTop !== y) cb.scrollTop = y;
     const m = u.pantalla, full = $('chFull');
     if (m) { full.hidden = false; full.className = 'ch-full ' + (m.tipo === 'central' ? 'central' : m.sev); setHTML('chFull', `${ALERTA_SVG}<h3>${esc(m.titulo)}</h3><p>${esc(m.txt)}</p><button class="cbtn" data-act="chok" data-k="${m.id}">Entendido</button>`); }
     else if (!full.hidden) { full.hidden = true; }
     setHTML('chFeed', S.feed.filter((f) => f.u === u.id).slice(0, 6).map((f) => `<div class="fi"><em class="f-${f.k}">${u.id.slice(1)}</em><span>${esc(f.txt)}</span><i>${hm(f.t)}</i></div>`).join('') || '<div class="empty">Sin movimientos todavía.</div>');
+  }
+  // al cambiar de pestaña: arriba de todo dentro del celular y, si el celular quedó arriba de la pantalla, se lo muestra entero
+  function arribaDelCelular() {
+    $('chApp').querySelector('.ch-body').scrollTop = 0;
+    const r = document.querySelector('.phone.drv').getBoundingClientRect();
+    if (r.top < 0) scrollBy({ top: r.top - 12 });
   }
   const v84mal = (u) => (u.val[84] || 0) > 81;
   function choferMap() {
@@ -547,17 +557,19 @@
     else if (a === 'cerrar') { S.cli = null; $('modal').hidden = true; if (MAPS.cMap) { MAPS.cMap.m.remove(); delete MAPS.cMap; } }
     else if (a === 'mf') { S.mf = k; render(); }
     else if (a === 'chsel') { S.chofer = k; render(); }
-    else if (a === 'chtab') { S.tab = k; render(); $('chApp').querySelector('.ch-body').scrollTop = 0; }
+    else if (a === 'chtab') { S.tab = k; render(); arribaDelCelular(); }
     else if (a === 'chok') { SIM.chofer(S.chofer, 'ok', +k); render(); }
     else if (a === 'chnov') { SIM.chofer(S.chofer, b.dataset.q); render(); }
     else if (a === 'chpan') { if (performance.now() - panicoArmado < 4000) { panicoArmado = 0; SIM.chofer(S.chofer, 'panico'); } else panicoArmado = performance.now(); render(); }
   }
   // mientras se toca o se desplaza la pantalla del celular no se reescribe el contenido (la simulación sigue)
   let tocando = false, quieto = 0, mouse = false;
+  addEventListener('touchcancel', () => { tocando = false; quieto = performance.now() + 350; }, { passive: true, capture: true });
+  addEventListener('wheel', () => { quieto = performance.now() + 250; }, { passive: true, capture: true });
   const ocupado = () => tocando || performance.now() < quieto;
   addEventListener('touchstart', () => { tocando = true; }, { passive: true, capture: true });
   addEventListener('touchend', (e) => { if (!e.touches.length) { tocando = false; quieto = performance.now() + 350; } }, { passive: true, capture: true });
-  document.addEventListener('scroll', () => { quieto = performance.now() + 200; }, { passive: true, capture: true });
+  document.addEventListener('scroll', () => { quieto = performance.now() + 250; }, { passive: true, capture: true });
   // con mouse se actúa al apretar (el contenido se redibuja seguido y un click podría perderse)
   document.addEventListener('pointerdown', (e) => { mouse = e.pointerType === 'mouse'; const b = e.target.closest('[data-act]'); if (mouse && b && !b.disabled && e.button === 0) { e.preventDefault(); act(b); } });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && !(mouse && e.detail > 0)) act(b); });
