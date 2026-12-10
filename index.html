@@ -11,11 +11,14 @@
 <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
-<div class="top">
-  <div class="brand"><span class="lg"><svg viewBox="0 0 24 24"><path d="M12 3c3.4 5 5.6 8 5.6 10.7a5.6 5.6 0 0 1-11.2 0C6.4 11 8.6 8 12 3z"/></svg></span><span><b>Pampa Pozo</b> · Flota en vivo<small>Seguimiento GPS y telemetría J1939 · demo de la propuesta</small></span></div>
-  <p>Demo interactiva con datos simulados: no hace falta ningún equipo instalado. Mirá a los camiones cisterna moverse por calles reales, abrí el tablero del motor de cada unidad y usá los botones de <b>Probar</b> para ver cómo avisa el sistema ante una falla, un exceso de velocidad o una detención.</p>
-</div>
+<header class="top">
+  <div class="brand"><img src="img/logo-pampapozo.png" alt="Pampa Pozo S.A."><span class="sep"></span><span class="tt"><b>Centro de control de flota</b><small>Seguimiento GPS y telemetría J1939</small></span></div>
+  <nav class="vistas" id="vistas" aria-label="Vista"><button data-v="panel" class="on">Panel de la empresa</button><button data-v="chofer">App del chofer</button></nav>
+  <div class="usr"><span class="av">EF</span><span><b>Encargado de flota</b><small>Base San Fernando</small></span></div>
+</header>
+<div class="demo"><b>Demo con datos simulados.</b> Los camiones se mueven por calles reales y los datos del motor llegan como los mandaría el equipo telemático (GPS + CAN J1939 + 4G). Usá <b>Probar</b> para simular fallas y alertas, y pasá a la <b>App del chofer</b> para ver lo que recibe en el camión.</div>
 <div class="ctl">
+  <span class="ctl-l">Simulación</span>
   <div class="clock" id="clock">05:45<small id="fecha"></small></div>
   <button class="play" id="play">Pausar</button>
   <div class="seg" id="speed" aria-label="Velocidad de la simulación"><button data-s="0.5">×30</button><button data-s="1" class="on">×60</button><button data-s="2">×120</button><button data-s="5">×300</button></div>
@@ -23,11 +26,18 @@
   <div class="scen" id="scen"><span>Probar:</span></div>
 </div>
 <div class="stage">
+  <section class="chofer" id="vChofer" hidden>
+    <div class="ch-col"><div class="ch-pick" id="chPick"></div>
+      <div class="phone drv"><div class="scr"><div class="sb"><span id="chHora"></span><span>4G ▮▮▮</span></div><div class="ch-app" id="chApp"><div class="ch-top" id="chTop"></div><div class="ch-body"><div class="ch-map" id="chMap"></div><div class="ch-ui" id="chUi"></div></div><nav class="ch-tabs" id="chTabs"></nav></div><div class="ch-full" id="chFull" hidden></div></div></div></div>
+    <div class="ch-aside"><h3>App del chofer</h3><p>Lo que lleva el chofer en el celular. Recibe su hoja de ruta, la ve en el mapa y se entera al instante si el camión tiene una falla, con instrucciones simples.</p>
+      <ol><li><b>Ruta:</b> próxima entrega, litros, horario del cliente y hora estimada de llegada.</li><li><b>Camión:</b> los datos del motor que importan en la ruta, con semáforo.</li><li><b>Avisos:</b> fallas, mensajes de la base y novedades enviadas.</li><li>Probá <b>Recalentamiento en ruta</b> o <b>Exceso de velocidad</b> con el camión elegido: el aviso aparece a pantalla completa.</li><li>Desde la app el chofer manda <b>novedades</b> y el <b>botón de pánico</b>, que llegan al panel de la empresa.</li></ol>
+      <div class="ch-feed"><h4>Lo que ve la base</h4><div id="chFeed"></div></div></div>
+  </section>
   <div class="cen"><div class="cwrap">
     <nav class="rail" id="rail" aria-label="Módulos"></nav>
     <div class="cmain">
       <div class="chd">
-        <div><div class="crumb">Pampa Pozo S.A. · Dock Sud y San Fernando</div><h3><span id="modTit">Operación en vivo</span> <span class="live"><i></i>En vivo</span></h3></div>
+        <div><div class="crumb">Pampa Pozo S.A. · Distribuidor oficial Puma Energy · Dock Sud y San Fernando</div><h3><span id="modTit">Operación en vivo</span> <span class="live"><i></i>En vivo</span></h3></div>
         <div class="csub" id="modSub"></div>
       </div>
       <div class="cbody">
@@ -95,7 +105,7 @@
     </div>
   </div></div>
 </div>
-<p class="foot">Demo de la propuesta para Pampa Pozo S.A. Clientes, choferes, patentes, fallas y montos son ficticios y la posición y los datos del motor están simulados: en la versión real los manda el equipo telemático (GPS + CAN J1939 + 4G) instalado en cada camión. Mapas: Esri / OpenStreetMap; rutas: OSRM público (necesita internet; sin conexión los camiones van en línea recta).</p>
+<p class="foot">Demo de la propuesta para Pampa Pozo S.A. Logo tomado de pampapozo.com.ar. Clientes, choferes, patentes, fallas y montos son ficticios y la posición y los datos del motor están simulados: en la versión real los manda el equipo telemático (GPS + CAN J1939 + 4G) instalado en cada camión. Mapas: Esri / OpenStreetMap; rutas: OSRM público (necesita internet; sin conexión los camiones van en línea recta).</p>
 <div class="modal" id="modal" hidden><div class="phone"><button class="cerrar" data-act="cerrar" aria-label="Cerrar">×</button><div class="scr"><div class="sb"><span id="cHora"></span><span>4G ▮▮▮</span></div><div class="pmap" id="cMap"></div><div class="ui" id="cUi"></div></div></div></div>
 <div class="load" id="load"><i></i>Calculando recorridos por calles reales…</div>
 <script src="vendor/leaflet.js"></script>

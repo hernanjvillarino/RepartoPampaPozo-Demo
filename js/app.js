@@ -401,6 +401,96 @@
     setHTML('cUi', h);
   }
 
+  // ---------- app del chofer (celular en el camión)
+  const ICH = {
+    ruta: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    camion: '<path d="M2 7h11v9H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>',
+    avisos: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  };
+  const ALERTA_SVG = '<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/></svg>';
+  const FLECHA = '<svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg>';
+  let panicoArmado = 0;
+  function tv(u, k, etiqueta, dec, wn) {
+    const v = u.val[k], activo = u.motor || SIEMPRE.includes(k) || k === 84, al = activo && enAlerta(k, v);
+    const cls = !activo ? 'off' : al ? 'bad' : wn && wn(v) ? 'wn' : '';
+    return `<div class="tv ${cls}"><span>${etiqueta}<i></i></span><b>${activo || SIEMPRE.includes(k) ? num(v, dec) : '—'}<small>${SPN[k].unidad}</small></b></div>`;
+  }
+  function choferRuta(u) {
+    const d = u.def, s = SIM.segActual(u), i0 = proxIdx(u);
+    let h = '';
+    if (u.fase === 'taller') return `<div class="cc wn"><div class="lb">Unidad en taller</div><h5>Hoy no tenés recorrido</h5><p>${esc(d.taller)}</p></div>`;
+    if (u.pausa) h += `<div class="cc bad"><div class="lb">Camión detenido</div><h5>${esc(u.pausa.txt)}</h5><p>La base ya está al tanto. ${u.pausa.falla ? 'No muevas el camión hasta que llegue el auxilio.' : 'Si es un problema, mandá una novedad desde Avisos.'}</p></div>`;
+    if (u.fase === 'previa') h += `<div class="cc"><div class="lb">Recorrido de hoy</div><h5>Cargás a las ${hm(d.sale)} en ${F.LUGARES.planta.corto}</h5><p>${d.paradas.length} entregas · ${litros(u.carga)} · ${esc(d.zona)}</p></div>`;
+    else if (u.fase === 'carga') h += `<div class="cc"><div class="lb">Cargando en planta</div><div class="row"><div class="big">${num(u.abordo / 1000, 1)}<small>de ${num(u.carga / 1000, 1)} m³</small></div><p>Salís ${hm(s.t1 + u.delay)}</p></div><div class="prog" style="margin-top:8px;background:#22355A"><i style="width:${(u.abordo / u.carga * 100).toFixed(1)}%;background:var(--cyan)"></i></div></div>`;
+    else if (u.fase === 'ruta' && !u.pausa) {
+      const p = d.paradas[s.leg], L = u.legs[s.leg], km = Math.max(0, L.km - (u.kmLeg ? u.kmLeg.km : 0)), m = Math.max(1, Math.round(SIM.eta(u, s.leg) - SIM.S.t));
+      h += `<div class="nav">${FLECHA}<span>Seguí por<b>${esc(u.calle || 'la ruta indicada')}</b></span></div>`;
+      h += `<div class="cc"><div class="lb">Próxima entrega · ${s.leg + 1} de ${d.paradas.length}</div><h5>${esc(p.n)}</h5><p>${esc(p.dir)} · ${litros(p.l)} · recibe de ${p.v[0]} a ${p.v[1]} h · ${esc(p.contacto)}</p><div class="row"><div class="big">${m}<small>min</small></div><p style="text-align:right">${num(km, 1)} km<br>llegás ${hm(SIM.eta(u, s.leg))}</p></div></div>`;
+    } else if (u.fase === 'espera') { const p = d.paradas[s.parada]; h += `<div class="cc wn"><div class="lb">En el cliente</div><h5>${esc(p.n)}</h5><p>Recibe desde las ${hm(p.v[0] * 60)}. Esperá el permiso del encargado antes de conectar la manguera.</p></div>`; }
+    else if (u.fase === 'descarga') { const p = u.paradas[s.parada]; h += `<div class="cc ok"><div class="lb">Descargando · bomba encendida</div><h5>${esc(p.n)}</h5><div class="row"><div class="big">${num(p.desc || 0)}<small>de ${num(p.l)} L</small></div></div><div class="prog" style="margin-top:8px;background:#1D3F37"><i style="width:${((p.desc || 0) / p.l * 100).toFixed(1)}%;background:var(--grn)"></i></div><p style="margin-top:8px">Al terminar se cargan la foto del remito y la firma del cliente.</p></div>`; }
+    else if (u.fase === 'vuelta' && !u.pausa) h += `<div class="nav">${FLECHA}<span>Seguí por<b>${esc(u.calle || 'la ruta indicada')}</b></span></div><div class="cc"><div class="lb">Entregas terminadas</div><h5>Volvé a ${F.LUGARES[d.fin].corto}</h5><p>Llegás ${hm(SIM.etaFin(u))} · ${litros(u.litrosHoy)} entregados</p></div>`;
+    else if (u.fase === 'fin') h += `<div class="cc ok"><div class="lb">Recorrido terminado</div><h5>¡Buen trabajo!</h5><p>${litros(u.litrosHoy)} entregados en ${d.paradas.length} clientes · ${num(u.kmHoy)} km</p></div>`;
+    h += `<div class="lb" style="font-size:10.5px;font-weight:700;letter-spacing:.07em;color:#7FA8E0;margin:14px 0 4px">HOJA DE RUTA</div>`;
+    h += u.paradas.map((p, i) => {
+      const ok = p.st === 'hecha', nx = !ok && i === i0 && !['previa', 'carga'].includes(u.fase);
+      return `<div class="sl2 ${ok ? 'ok' : nx ? 'nx' : ''}"><em>${ok ? '✓' : i + 1}</em><span>${esc(p.n)}<small>${esc(p.dir)} · ${litros(p.l)}</small></span><span class="t">${ok ? hm(p.fin) : hm(p.llegada != null ? p.llegada : SIM.eta(u, i))}</span></div>`;
+    }).join('') + `<div class="sl2"><em>⌂</em><span>${F.LUGARES[d.fin].corto}<small>Fin del recorrido</small></span><span class="t">${hm(SIM.etaFin(u))}</span></div>`;
+    return h;
+  }
+  function choferCamion(u) {
+    const v = u.val;
+    let h = '';
+    if (u.fallas.length) h += u.fallas.map((f) => { const i = info(f.spn, f.fmi); return `<div class="cc ${i.sev === 'alta' ? 'bad' : 'wn'}"><div class="lb">${i.sev === 'alta' ? 'Falla grave' : 'Aviso del motor'} · ${esc(i.s)}</div><h5>${esc(i.d)}</h5><p>${esc(i.q)}</p></div>`; }).join('');
+    else h += `<div class="cc ok"><div class="lb">Estado del camión</div><h5>Sin fallas</h5><p>La computadora del motor no informa problemas.</p></div>`;
+    h += '<div class="tg">' + [
+      tv(u, 84, 'Velocidad', 0), tv(u, 110, 'Temp. motor', 0, (x) => x >= 97), tv(u, 100, 'Presión aceite', 1, (x) => x < 1.4), tv(u, 168, 'Batería', 1, (x) => x < 25),
+      tv(u, 96, 'Gasoil', 0, (x) => x < 25), tv(u, 1761, 'AdBlue', 0, (x) => x < 20), tv(u, 1087, 'Aire frenos', 1, (x) => x < 7), tv(u, 190, 'RPM', 0),
+    ].join('') + '</div>';
+    const prox = F.SERVICES.map((s) => ({ s, f: F.ULTIMO_SERVICE[u.id][s.k] + s.km - (v[917] || u.x.odo) })).sort((a, b) => a.f - b.f)[0];
+    h += `<div class="cc"><div class="lb">Próximo service</div><h5>${esc(prox.s.n)}</h5><p>${prox.f <= 0 ? 'Vencido: avisá en la base' : 'En ' + num(prox.f) + ' km'} · odómetro ${num(v[917])} km</p></div>`;
+    return h;
+  }
+  function choferAvisos(u) {
+    let h = `<div class="lb" style="font-size:10.5px;font-weight:700;letter-spacing:.07em;color:#7FA8E0;margin:0 0 6px">MANDAR UNA NOVEDAD A LA BASE</div><div class="nov">${Object.keys(SIM.NOVEDADES).map((k) => `<button data-act="chnov" data-q="${k}">${SIM.NOVEDADES[k]}</button>`).join('')}</div>`;
+    const armado = performance.now() - panicoArmado < 4000;
+    h += `<button class="cbtn red" data-act="chpan">${armado ? 'Tocá de nuevo para confirmar' : 'Botón de pánico'}</button>`;
+    h += `<div class="lb" style="font-size:10.5px;font-weight:700;letter-spacing:.07em;color:#7FA8E0;margin:16px 0 6px">AVISOS</div>`;
+    h += u.bandeja.length ? u.bandeja.map((m) => `<div class="av2 ${m.tipo === 'central' ? 'central' : m.sev}${m.leido ? '' : ' nuevo'}"><b>${esc(m.titulo)}</b>${esc(m.txt)}<br><small>${hm(m.t)}</small></div>`).join('') : '<p style="color:#93A6C4;font-size:12.5px">No hay avisos. Si el camión tiene una falla, te avisamos acá.</p>';
+    return h;
+  }
+  function chofer() {
+    const S = SIM.S, u = U(S.chofer), d = u.def, tab = S.tab;
+    setHTML('chPick', S.unidades.map((x) => `<button class="${x.id === u.id ? 'on' : ''}" data-act="chsel" data-k="${x.id}">${dot(x)}${esc(x.def.chofer)}</button>`).join(''));
+    setTxt($('chHora'), hm(S.t));
+    setHTML('chTop', `<img src="img/logo-pampapozo.png" alt="Pampa Pozo"><span class="who"><b>${esc(d.chofer)}</b><span>${u.id} · ${esc(d.pat)}</span></span><span class="vel${v84mal(u) ? ' mal' : ''}">${num(u.val[84])}<small>km/h · máx 80</small></span>`);
+    const sinLeer = u.bandeja.filter((m) => !m.leido).length;
+    setHTML('chTabs', [['ruta', 'Ruta'], ['camion', 'Camión'], ['avisos', 'Avisos']].map((t) => `<button class="${tab === t[0] ? 'on' : ''}" data-act="chtab" data-k="${t[0]}"><svg viewBox="0 0 24 24">${ICH[t[0]]}</svg>${t[1]}${t[0] === 'avisos' ? `<em>${sinLeer || ''}</em>` : t[0] === 'camion' && u.fallas.length ? `<em>${u.fallas.length}</em>` : ''}</button>`).join(''));
+    $('chMap').hidden = tab !== 'ruta' || !u.legs.length;
+    if (tab === 'avisos' && sinLeer) SIM.chofer(u.id, 'leer');
+    setHTML('chUi', tab === 'ruta' ? choferRuta(u) : tab === 'camion' ? choferCamion(u) : choferAvisos(u));
+    const m = u.pantalla, full = $('chFull');
+    if (m) { full.hidden = false; full.className = 'ch-full ' + (m.tipo === 'central' ? 'central' : m.sev); setHTML('chFull', `${ALERTA_SVG}<h3>${esc(m.titulo)}</h3><p>${esc(m.txt)}</p><button class="cbtn" data-act="chok" data-k="${m.id}">Entendido</button>`); }
+    else if (!full.hidden) { full.hidden = true; }
+    setHTML('chFeed', S.feed.filter((f) => f.u === u.id).slice(0, 6).map((f) => `<div class="fi"><em class="f-${f.k}">${u.id.slice(1)}</em><span>${esc(f.txt)}</span><i>${hm(f.t)}</i></div>`).join('') || '<div class="empty">Sin movimientos todavía.</div>');
+  }
+  const v84mal = (u) => (u.val[84] || 0) > 81;
+  function choferMap() {
+    const u = U(SIM.S.chofer);
+    let V = MAPS.chMap;
+    if ($('chMap').hidden) { if (V) V.oculto = true; return; }
+    if (!V || V.u !== u.id) {
+      if (V) { V.m.remove(); delete MAPS.chMap; }
+      V = mkMap('chMap'); V.u = u.id; V.mk = {}; V.key = {};
+      if (u.legs.length) { L.polyline(ruta(u), { color: '#fff', weight: 9, opacity: 0.9 }).addTo(V.m); L.polyline(ruta(u), { color: '#1E56C4', weight: 5 }).addTo(V.m); }
+      u.paradas.forEach((p, i) => { V.mk[i] = L.marker(p.p, { icon: sIcon(u, i, false) }).addTo(V.m); });
+      V.tk = L.marker(u.pos, { icon: tIcon(u, false), zIndexOffset: 1000 }).addTo(V.m);
+      V.m.setView(u.pos, 14);
+    } else if (V.oculto) { V.m.invalidateSize(); V.oculto = false; }
+    V.tk.setLatLng(u.pos);
+    if (!V.m.getBounds().pad(-0.2).contains(u.pos)) V.m.panTo(u.pos, { animate: true });
+    u.paradas.forEach((p, i) => { const kk = p.st === 'hecha'; if (V.key[i] !== kk) { V.key[i] = kk; V.mk[i].setIcon(sIcon(u, i, kk)); } });
+  }
+
   // ---------- render general
   const TIT = Object.fromEntries(MODS.map((m) => [m[0], m[2]]));
   function render() {
@@ -419,6 +509,12 @@
     setTxt($('rb-fal'), nF ? String(nF) : '');
     const enCalle = S.unidades.filter((u) => ['ruta', 'vuelta', 'espera', 'descarga'].includes(u.fase)).length;
     setTxt($('modSub'), `${enCalle} unidades en la calle · ${S.unidades.reduce((a, u) => a + u.paradas.filter((p) => p.st === 'hecha').length, 0)} entregas hechas`);
+    const ch = S.vista === 'chofer';
+    $('vChofer').hidden = !ch; document.querySelector('.cen').hidden = ch;
+    document.querySelectorAll('#vistas button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.vista));
+    if (ch && $('toast')) $('toast').remove();
+    if (ch) { ['vMap', 'rMap'].forEach((k) => { if (MAPS[k]) MAPS[k].oculto = true; }); chofer(); choferMap(); return; }
+    if (MAPS.chMap) MAPS.chMap.oculto = true;
     ({ vivo, rec, tel, fal, man, rep })[S.mod]();
     if (S.cli) cliente();
     toast();
@@ -450,6 +546,11 @@
     else if (a === 'cli') { S.cli = { u: k, i: +b.dataset.i }; $('modal').hidden = false; render(); }
     else if (a === 'cerrar') { S.cli = null; $('modal').hidden = true; if (MAPS.cMap) { MAPS.cMap.m.remove(); delete MAPS.cMap; } }
     else if (a === 'mf') { S.mf = k; render(); }
+    else if (a === 'chsel') { S.chofer = k; render(); }
+    else if (a === 'chtab') { S.tab = k; render(); $('chApp').querySelector('.ch-body').scrollTop = 0; }
+    else if (a === 'chok') { SIM.chofer(S.chofer, 'ok', +k); render(); }
+    else if (a === 'chnov') { SIM.chofer(S.chofer, b.dataset.q); render(); }
+    else if (a === 'chpan') { if (performance.now() - panicoArmado < 4000) { panicoArmado = 0; SIM.chofer(S.chofer, 'panico'); } else panicoArmado = performance.now(); render(); }
   }
   // mientras se toca o se desplaza la pantalla del celular no se reescribe el contenido (la simulación sigue)
   let tocando = false, quieto = 0, mouse = false;
@@ -466,7 +567,8 @@
   // ---------- arranque
   $('rail').innerHTML = MODS.map((m) => `<button data-act="mod" data-k="${m[0]}"><svg viewBox="0 0 24 24">${IC[m[0]]}</svg>${m[1]}<em id="rb-${m[0]}"></em></button>`).join('');
   $('scen').insertAdjacentHTML('beforeend', Object.keys(SIM.ESCENARIOS).map((k) => `<button data-sc="${k}">${SIM.ESCENARIOS[k].n}</button>`).join(''));
-  $('scen').addEventListener('click', (e) => { const b = e.target.closest('[data-sc]'); if (!b) return; const u = SIM.escenario(b.dataset.sc); if (u) SIM.S.sel = u.id; if (!SIM.S.run) SIM.S.run = true; render(); });
+  $('scen').addEventListener('click', (e) => { const b = e.target.closest('[data-sc]'); if (!b) return; const ch = SIM.S.vista === 'chofer'; const u = SIM.escenario(b.dataset.sc, ch ? SIM.S.chofer : null); if (u) { SIM.S.sel = u.id; if (ch) SIM.S.chofer = u.id; } if (!SIM.S.run) SIM.S.run = true; render(); });
+  document.querySelectorAll('#vistas button').forEach((b) => (b.onclick = () => { SIM.S.vista = b.dataset.v; render(); }));
   $('play').onclick = () => { SIM.S.run = !SIM.S.run; render(); };
   $('reset').onclick = () => { SIM.iniciar(); resetMaps(); ultToast = 0; render(); };
   document.querySelectorAll('#speed button').forEach((b) => (b.onclick = () => { SIM.S.speed = +b.dataset.s; render(); }));

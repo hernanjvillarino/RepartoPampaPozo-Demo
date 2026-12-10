@@ -20,6 +20,7 @@ sin conexión los camiones se mueven en línea recta.
 | Fallas | Fallas activas (DM1) y anteriores (DM2) con SPN, FMI, explicación en castellano, qué hacer y gravedad |
 | Mantenimiento | Services por km con el odómetro del camión, vencimientos de unidades y choferes, historial de taller con costos |
 | Reportes | Disponibilidad, consumo, costo de taller por km, fallas más frecuentes y conducción por chofer |
+| App del chofer | Botón **Chofer** arriba: el celular del chofer con su recorrido del día (mapa y paradas), datos importantes del camión (temperatura, aceite, batería, gasoil, AdBlue, aire de frenos), fallas activas con qué hacer, avisos de la central a pantalla completa, envío de novedades y botón de pánico que llegan al panel |
 
 Con los botones **Probar** se simulan: recalentamiento en ruta, baja presión de aceite, alternador que no carga,
 exceso de velocidad, detención no prevista y botón de pánico. Las alertas se pueden atender desde el panel.
@@ -41,4 +42,5 @@ exceso de velocidad, detención no prevista y botón de pánico. Las alertas se 
 - `js/flota.js`: datos de ejemplo (unidades, choferes, entregas, services, vencimientos, historial). Todo es ficticio.
 - `js/simulador.js`: reloj de la simulación, recorridos, datos del motor según lo que hace el camión, reglas de alertas
   y escenarios.
-- `js/app.js`: pantallas.
+- `js/app.js`: pantallas del panel y de la app del chofer.
+- `img/logo-pampapozo.png`: logo tomado del sitio pampapozo.com.ar (conviene reemplazarlo por el archivo original).
